@@ -55,7 +55,15 @@ export async function onRequestPost({ request, env }) {
     });
 
     if (!tokenResponse.ok) {
-      return json({ error: "Amazon rechazó la autenticación. Revisá el Credential ID, el Secret y la versión en Cloudflare." }, 502);
+      const tokenError = await tokenResponse.json().catch(() => ({}));
+      return json({
+        error: "Amazon rechazó la autenticación.",
+        amazonStatus: tokenResponse.status,
+        amazonCode: typeof tokenError.error === "string" ? tokenError.error.slice(0, 100) : "",
+        amazonMessage: typeof tokenError.error_description === "string"
+          ? tokenError.error_description.slice(0, 500)
+          : typeof tokenError.message === "string" ? tokenError.message.slice(0, 500) : ""
+      }, 502);
     }
     const tokenData = await tokenResponse.json();
     if (!tokenData.access_token) {
