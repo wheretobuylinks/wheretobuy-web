@@ -94,9 +94,21 @@ export async function onRequestPost({ request, env }) {
         amazonStatus: apiResponse.status
       }, 502);
     }
+    const items = (responseData?.searchResult?.items || []).map((item) => {
+      const asin = item?.asin || "";
+      const title = item?.itemInfo?.title?.displayValue || "";
+      const image = item?.images?.primary?.large?.url || "";
+      const listing = item?.offersV2?.listings?.[0] || {};
+      const price = listing?.price?.money?.displayAmount || "";
+      const availability = listing?.availability?.message || "";
+      const url = item?.detailPageURL || (asin
+        ? "https://www.amazon.com/dp/" + encodeURIComponent(asin) + "?tag=" + encodeURIComponent(env.AMAZON_ASSOCIATE_TAG)
+        : "");
+      return { asin, title, image, price, availability, url };
+    });
     return json({
-      items: responseData?.searchResult?.items || [],
-      totalResultCount: responseData?.searchResult?.totalResultCount || 0
+      items,
+      totalResultCount: responseData?.searchResult?.totalResultCount || items.length
     });
   } catch {
     return json({ error: "No se pudo conectar con Amazon. Intentá nuevamente." }, 502);
