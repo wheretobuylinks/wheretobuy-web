@@ -91,11 +91,16 @@ export async function onRequestPost({ request, env }) {
       })
     });
 
-    const responseData = await apiResponse.json().catch(() => ({}));
+    const responseText = await apiResponse.text();
+    let responseData = {};
+    try { responseData = JSON.parse(responseText); } catch {}
     if (!apiResponse.ok) {
       const firstError = Array.isArray(responseData?.errors) ? responseData.errors[0] : null;
-      const amazonCode = typeof firstError?.code === "string" ? firstError.code.slice(0, 100) : "";
-      const amazonMessage = typeof firstError?.message === "string" ? firstError.message.slice(0, 500) : "";
+      const amazonCode = typeof firstError?.code === "string" ? firstError.code.slice(0, 100)
+        : typeof responseData?.code === "string" ? responseData.code.slice(0, 100) : "";
+      const amazonMessage = typeof firstError?.message === "string" ? firstError.message.slice(0, 500)
+        : typeof responseData?.message === "string" ? responseData.message.slice(0, 500)
+        : responseText.slice(0, 500);
       return json({
         error: apiResponse.status === 401 || apiResponse.status === 403
           ? "Amazon rechazó la solicitud."
@@ -104,7 +109,8 @@ export async function onRequestPost({ request, env }) {
             : "Amazon no pudo completar la búsqueda.",
         amazonStatus: apiResponse.status,
         amazonCode,
-        amazonMessage
+        amazonMessage,
+        amazonRequestId: apiResponse.headers.get("x-amzn-requestid") || apiResponse.headers.get("x-amz-request-id") || ""
       }, 502);
     }
     const items = (responseData?.searchResult?.items || []).map((item) => {
