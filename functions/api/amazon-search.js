@@ -85,13 +85,18 @@ export async function onRequestPost({ request, env }) {
 
     const responseData = await apiResponse.json().catch(() => ({}));
     if (!apiResponse.ok) {
+      const firstError = Array.isArray(responseData?.errors) ? responseData.errors[0] : null;
+      const amazonCode = typeof firstError?.code === "string" ? firstError.code.slice(0, 100) : "";
+      const amazonMessage = typeof firstError?.message === "string" ? firstError.message.slice(0, 500) : "";
       return json({
         error: apiResponse.status === 401 || apiResponse.status === 403
-          ? "Amazon denegó el acceso. Revisá los permisos de la API y la elegibilidad del marketplace."
+          ? "Amazon rechazó la solicitud."
           : apiResponse.status === 429
             ? "Amazon alcanzó el límite de búsquedas. Probá nuevamente en un momento."
             : "Amazon no pudo completar la búsqueda.",
-        amazonStatus: apiResponse.status
+        amazonStatus: apiResponse.status,
+        amazonCode,
+        amazonMessage
       }, 502);
     }
     const items = (responseData?.searchResult?.items || []).map((item) => {
