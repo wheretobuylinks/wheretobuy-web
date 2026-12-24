@@ -20,7 +20,7 @@ async function searchAmazon(){
  btn.disabled=true;btn.textContent="Buscando…";box.textContent="Consultando Amazon…";
  try{
   const r=await fetch("/api/amazon-search",{method:"POST",headers:{"Content-Type":"application/json","x-admin-password":$("password").value},body:JSON.stringify({keywords:q})});
-  const data=await r.json();if(!r.ok)throw Error(data.error||"No se pudo buscar.");
+  const data=await r.json();if(!r.ok){const detail=[data.error,data.amazonStatus?"HTTP "+data.amazonStatus:"",data.amazonCode||"",data.amazonMessage||""].filter(Boolean).join(" — ");throw Error(detail||"No se pudo buscar.")}
   box.innerHTML="";
   if(!data.items?.length){box.textContent="Amazon no encontró productos para esa búsqueda.";return}
   data.items.forEach(item=>{
