@@ -1,12 +1,25 @@
-// Cloudflare Pages Function: secure Amazon Creators API search.
-// Credentials are read only from Cloudflare environment secrets.
+// Cloudflare Pages Function: protected Amazon Creators API search.
+// All credentials and the admin gate are read from Cloudflare environment secrets.
+const SITE_ORIGIN = "https://wheretobuy-web.pages.dev";
 const json = (data, status = 200) =>
   new Response(JSON.stringify(data), {
     status,
-    headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" }
+    headers: {
+      "content-type": "application/json; charset=utf-8",
+      "cache-control": "no-store",
+      "access-control-allow-origin": SITE_ORIGIN,
+      "vary": "Origin"
+    }
   });
 
 export async function onRequestPost({ request, env }) {
+  if (request.headers.get("Origin") !== SITE_ORIGIN) {
+    return json({ error: "Origin not allowed." }, 403);
+  }
+  if (!env.ADMIN_PASSWORD || request.headers.get("x-admin-password") !== env.ADMIN_PASSWORD) {
+    return json({ error: "Ingresá la clave del panel para buscar productos." }, 401);
+  }
+
   const required = [
     "AMAZON_CREDENTIAL_ID",
     "AMAZON_CREDENTIAL_SECRET",
@@ -27,7 +40,7 @@ export async function onRequestPost({ request, env }) {
     return json({ error: "A JSON request body is required." }, 400);
   }
   const keywords = typeof input?.keywords === "string" ? input.keywords.trim().slice(0, 120) : "";
-  if (!keywords) return json({ error: "Enter a product name to search." }, 400);
+  if (!keywords) return json({ error: "Ingresá el nombre de un producto." }, 400);
 
   try {
     const tokenResponse = await fetch("https://api.amazon.com/auth/o2/token", {
@@ -42,12 +55,11 @@ export async function onRequestPost({ request, env }) {
     });
 
     if (!tokenResponse.ok) {
-      // Do not return upstream response bodies: they may contain sensitive diagnostics.
-      return json({ error: "Amazon authentication failed. Check the credential ID, secret and version in Cloudflare." }, 502);
+      return json({ error: "Amazon rechazó la autenticación. Revisá el Credential ID, el Secret y la versión en Cloudflare." }, 502);
     }
     const tokenData = await tokenResponse.json();
     if (!tokenData.access_token) {
-      return json({ error: "Amazon did not return an access token." }, 502);
+      return json({ error: "Amazon no devolvió un token de acceso." }, 502);
     }
 
     const apiResponse = await fetch("https://creatorsapi.amazon/catalog/v1/searchItems", {
@@ -75,15 +87,18 @@ export async function onRequestPost({ request, env }) {
     if (!apiResponse.ok) {
       return json({
         error: apiResponse.status === 401 || apiResponse.status === 403
-          ? "Amazon denied access. Check API permissions and marketplace eligibility."
+          ? "Amazon denegó el acceso. Revisá los permisos de la API y la elegibilidad del marketplace."
           : apiResponse.status === 429
-            ? "Amazon rate limit reached. Try again shortly."
-            : "Amazon product search failed.",
+            ? "Amazon alcanzó el límite de búsquedas. Probá nuevamente en un momento."
+            : "Amazon no pudo completar la búsqueda.",
         amazonStatus: apiResponse.status
       }, 502);
     }
-    return json({ items: responseData?.searchResult?.items || [], totalResultCount: responseData?.searchResult?.totalResultCount || 0 });
+    return json({
+      items: responseData?.searchResult?.items || [],
+      totalResultCount: responseData?.searchResult?.totalResultCount || 0
+    });
   } catch {
-    return json({ error: "Could not connect to Amazon. Please try again." }, 502);
+    return json({ error: "No se pudo conectar con Amazon. Intentá nuevamente." }, 502);
   }
 }
